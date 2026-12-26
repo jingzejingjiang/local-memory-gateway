@@ -1,0 +1,4 @@
+mcp-memory-service[sqlite]==12.3.1
+mcp==1.30.0
+# Upstream 12.3.1 needs Tokenizer.encode_batch for ONNX embeddings.
+tokenizers==0.23.2

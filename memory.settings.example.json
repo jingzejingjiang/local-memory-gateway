@@ -1,0 +1,20 @@
+{
+  "profile": "daily",
+  "port": 8765,
+  "dataDir": "data",
+  "python": "",
+  "limit": 5,
+  "maxChars": 3000,
+  "embeddingThreads": 0,
+  "mappedEmbeddings": false,
+  "fastSearch": true,
+  "quickIdleMs": 12000,
+  "backendIdleMs": 180000,
+  "quickTimeoutMs": 1200,
+  "startupMs": 25000,
+  "requestMs": 30000,
+  "maxPending": 24,
+  "offline": false,
+  "logs": true,
+  "skipDocumentConflicts": false
+}
