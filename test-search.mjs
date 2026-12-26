@@ -219,6 +219,8 @@ test('memory discovery is compact and leaves maintenance and calls intact', () =
   const full = { tools: names.map(name => ({name, inputSchema:{type:'object'}, description:'original'})) };
   const req = { method:'tools/list' };
   const slim = discovery(full, req);
+  assert.match(slim.tools[0].description, /filename.*verify on disk/);
+  assert.match(slim.tools[1].description, /relative path/);
   assert.deepEqual(slim.tools.map(t => t.name), names.slice(0,6));
   assert.equal(full.tools[0].description, 'original');
   assert.equal(slim.tools[0].inputSchema, full.tools[0].inputSchema);

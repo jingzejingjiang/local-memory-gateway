@@ -130,6 +130,20 @@ class QuickMemoryTest(unittest.TestCase):
         self.assertIsNone(self.call({}))
         self.assertIsNone(self.call({"query": 3}))
 
+    def test_preserve_paths_within_preview_budget(self):
+        path = "artifacts/releases/" + "sample-folder/" * 5 + "demo-app.exe"
+        body = "Stable build " + path + "，verified."
+        for term in ("demo-app.exe", "Stable build"):
+            self.assertIn(path, qm._snippet(body, term, 240))
+        win = r"`C:\Sample Files\long path with spaces\output\new-build.exe`"
+        self.assertIn(win, qm._snippet("release " + win, "new-build.exe", 240))
+        self.assertNotIn("hidden", qm._snippet("sample https://invalid.example/" + "x"*80 + "?secret=hidden", "sample", 240))
+        rows = [(str(i), body, "", "note", 1) for i in range(5)]
+        for cap in (800, 1200):
+            preview = qm._render("demo-app.exe", rows, 5, cap)
+            self.assertLessEqual(len(preview), cap)
+            self.assertEqual(preview.count("hash="), 5)
+
     def test_budget_caps_fall_back(self):
         self.assertIsNone(self.call({"query": "Alpha Project", "limit": 6}))
         self.assertIsNone(self.call({"query": "Alpha Project", "limit": 0}))

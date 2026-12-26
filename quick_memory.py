@@ -39,7 +39,7 @@ BUSY_MS = 800
 SNIPPET_CHARS = 80        # keyword-adjacent short summary
 RENDER_BUDGET = 1200      # default summary ceiling, even if cap is larger
 # (snippet width, legacy detail flag); width 0 keeps hash/type/date only.
-SNIPPET_STEPS = ((80, False), (56, False), (36, True), (0, True))
+SNIPPET_STEPS = ((240, False), (80, False), (56, False), (36, True), (0, True))
 
 ALLOWED = {"query", "limit", "max_response_chars"}
 GENERIC = {
@@ -171,14 +171,33 @@ def _fetch(db, query, conn=None):
             con.close()
 
 
+# Treat a backtick-quoted path with spaces as a single token.
+_PATH_TOKEN = re.compile(r'`[^`\n]{1,236}`|[^\s`,;，。；、<>"]+')
+
+
 def _snippet(content, query, width=SNIPPET_CHARS):
     """Keep a short window around the matched keyword."""
     flat = re.sub(r"\s+", " ", content or "").strip()
     index = flat.casefold().find(query.casefold())
     if index < 0:
         return flat[:width] + ("…" if len(flat) > width else "")
-    start = max(0, index - width // 3)
-    end = min(len(flat), start + width)
+    span = min(width, SNIPPET_CHARS)
+    start = max(0, index - span // 3)
+    end = min(len(flat), start + span)
+    if width > span:
+        # Expand only cut paths. Never open a path from a memory.
+        left, right = max(0, start - width), min(len(flat), end + width)
+        for token in _PATH_TOKEN.finditer(flat, left, right):
+            a, b = token.span()
+            if (a == left and left) or (b == right and right < len(flat)):
+                continue
+            if not (a < start < b or a < end < b):
+                continue
+            value = token.group()
+            if ('/' not in value and '\\' not in value) or any(c in value for c in ('?', '://', '=')):
+                continue
+            if max(end, b) - min(start, a) <= width:
+                start, end = min(start, a), max(end, b)
     return ("…" if start else "") + flat[start:end] + ("…" if end < len(flat) else "")
 
 

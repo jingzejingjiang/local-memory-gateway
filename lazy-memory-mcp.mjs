@@ -57,11 +57,11 @@ function logEvent(event, fields = {}) {
 const everyday = new Map([
   [
     'memory_search',
-    'Search project history when facts are missing. Exact preview first; mode=hybrid requests full search.',
+    'Find prior files, deliverables, versions or decisions. For unknown paths try a short project keyword or filename first, then verify on disk. Use mode=hybrid for context. Reassess old solutions.',
   ],
   ['memory_list', 'Page through memory records by tag, type or agent.'],
   ['memory_detail', 'Read ranked chunks and related entities for one entity ID.'],
-  ['memory_store', 'Save a durable fact, decision or handoff with tags and conversation_id.'],
+  ['memory_store', 'Save verified facts with tags and conversation_id. For deliverables include name, relative path, version and verification near the start. Omit secrets.'],
   ['mistake_note_add', 'Record an error pattern and its correction.'],
   ['mistake_note_search', 'Find prior corrections for a specific error.'],
 ]);
