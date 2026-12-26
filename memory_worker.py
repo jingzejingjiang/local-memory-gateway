@@ -68,6 +68,13 @@ if __name__ == "__main__":
     from mcp_memory_service.cli.main import main
 
     threads = int(os.environ.get("MEMORY_EMBEDDING_THREADS", "0"))
+    if os.environ.get('MEMORY_COMPACT_TOKENIZER') == '1':
+        import sys
+        from mcp_memory_service.embeddings import onnx_embeddings as embeddings
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        from compact_tokenizer import CompactTokenizer
+        sys.path.pop(0)
+        embeddings.Tokenizer = CompactTokenizer
     if threads or os.environ.get('MEMORY_MAPPED_DIR'):
         configure_runtime(threads)
     if os.environ.get('MEMORY_SKIP_DOCUMENT_CONFLICTS') == '1':

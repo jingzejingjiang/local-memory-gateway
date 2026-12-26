@@ -17,7 +17,7 @@ with socket.socket() as sock:
     port = sock.getsockname()[1]
 env = dict(os.environ, MEMORY_HOME=str(home), MEMORY_SHARED_PORT=str(port),
            MEMORY_PROFILE="daily", MEMORY_PYTHON=sys.executable, MEMORY_IDLE_MS="1500")
-(home / "memory.settings.json").write_text('{"quickIdleMs":1200,"embeddingThreads":4}', encoding="utf8")
+(home / "memory.settings.json").write_text('{"compactTokenizer":true,"quickIdleMs":1200,"embeddingThreads":4}', encoding="utf8")
 cli = ["node", str(src / "memory.mjs")]
 log = home / "logs" / "lazy-memory-mcp.events.log"
 base = f"http://127.0.0.1:{port}"
@@ -32,7 +32,9 @@ def rpc(method, params=None, bridge=False):
     # Deliberately reuse this ID across clients.
     body = json.dumps(dict(jsonrpc="2.0", id=7, method=method, params=params or {})).encode()
     if bridge:
-        raw = subprocess.check_output(["node", str(src / "memory-stdio.mjs")],
+        cmd = ([env["MEMORY_TEST_BRIDGE"]] if env.get("MEMORY_TEST_BRIDGE")
+               else ["node", str(src / "memory-stdio.mjs")])
+        raw = subprocess.check_output(cmd,
                                       env=env, input=body+b"\n", timeout=45)
     else:
         req = urllib.request.Request(base + "/mcp", body, {"Content-Type": "application/json"})
@@ -100,6 +102,7 @@ try:
     assert "红色标记" in search(mode="hybrid")
     assert sum(e["event"] == "backend-ready" for e in events()) == 2
     time.sleep(2)
+    subprocess.run(cli + ["index-check"], env=env, check=True, timeout=15)
     assert health()["failed"] == 0
     assert "Probe93" not in log.read_text("utf8")
     print("PASS fresh init, HTTP + stdio, shared cold start, cache invalidation, hybrid, idle and restart")

@@ -19,6 +19,8 @@ test('settings example matches defaults and rejects invalid options', () => {
     { profile: 'admin' },
     { maxPending: 0 },
     { mappedEmbeddings: 'yes' },
+    { indexedSearch: 1 },
+    { compactTokenizer: 'no' },
     { embeddingThreads: -1 },
     { embeddingThreads: 33 },
     { port: 80 },

@@ -1,6 +1,6 @@
 # Local Memory Gateway
 
-[中文](README.md) · 0.1.0 · Apache-2.0
+[中文](README.md) · 0.2.0 · Apache-2.0
 
 Share a local SQLite memory store across MCP clients. Node answers handshakes, pings and tool discovery. A short-lived read-only worker previews literal English and Chinese matches. Writes, filtered queries and hybrid search wake [mcp-memory-service](https://github.com/doobidoo/mcp-memory-service). The gateway does not capture conversations.
 
@@ -43,6 +43,20 @@ With the pinned model cached, run these commands once. The conversion stores a s
 ```
 
 Set `mappedEmbeddings` to `true` and `embeddingThreads` to `4` in settings. Restart and run `node memory.mjs doctor`. Only the supported model build can be converted. The loader checks sizes and timestamps, falling back to the original model on mismatch. The doctor verifies hashes. Keep both caches in trusted directories. Set the options to `false` and `0` to restore upstream defaults.
+
+## Upgrading to 0.2
+
+- `indexedSearch` defaults to true. Fresh empty databases get corrected FTS5 triggers. For terms of at least three characters the trigram index narrows candidates before the original literal LIKE, filters and ranking. Short terms, legacy or unknown schemas and SQL errors retain the scan path.
+- For existing data, stop writers and run `node memory.mjs index-check`. This checks an in-memory database copy. For legacy triggers or an inconsistent index, run `node memory.mjs index-repair` outside the readonly profile. Allow space for a full sensitive backup in `backups/` next to the database and for the rebuild. The command reserves the writer, verifies a snapshot, repairs recognized triggers and rebuilds FTS inside a transaction, then verifies records and vector data before commit. Unknown schemas are refused. Repeat the check for `ready` and `consistent: true`. If verification fails, set `indexedSearch` to false and restart until resolved.
+- `compactTokenizer` defaults to false. The reduced-memory Unigram encoder accepts two known tokenizer file hashes. Other files use the upstream tokenizer. Long text can take more CPU. Run `python -I -B test_compact_tokenizer.py` against a cached model and check for skipped tests before enabling. Weight mapping is independent.
+- With the gateway already running, an stdio client can launch `memory-bridge-windows-amd64.exe` or `memory-bridge-linux-amd64` directly. The bridge looks for `MEMORY_SHARED_PORT`, then the port under an explicit `MEMORY_HOME`, then 8765. It allows eight concurrent calls with a 95-second timeout. Verify writes before retrying. Actions packages both programs, sources and SHA256SUMS. Verify the checksums and grant execute permission on Linux. To build from source, run `go test ./...` and `go build -trimpath -ldflags="-s -w" -o memory-bridge .` in `bridge/`.
+- CI covers search, index repair and Go race tests without model downloads. Also run `test_index.py` locally. To exercise the native bridge in the integration test below set `MEMORY_TEST_BRIDGE` to its absolute path.
+
+### Optional packed vocabulary
+
+Run `python -I -B memory_vocab.py` with the same Python environment and MEMORY_HOME as the gateway. This converts a supported local tokenizer to a 7.92 MiB read-only trie cache, or checks an existing file. Enable `compactTokenizer` and restart. The doctor reports tokenizerMode as packed, compact for a missing or corrupt cache, or upstream for unknown models. Weight mapping is independent.
+
+The Go bridge connects to a running gateway by default. Windows deployments with a local supervisor may pass `--desktop` followed by absolute paths to node.exe and shared-server-supervisor.mjs. Only a refused loopback connection triggers startup. The desktop supervisor is not bundled.
 
 ## Tests
 

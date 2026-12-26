@@ -4,7 +4,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
-import { settings, CATALOG, PYTHON, DATA, ROOT, memoryEnvironment } from './memory-config.mjs';
+import { settings, CATALOG, PYTHON, DATA, DB, ROOT, memoryEnvironment } from './memory-config.mjs';
 import { gateway, launch, loadCatalog, rpcError } from './lazy-memory-mcp.mjs';
 import { buildCatalog } from './worker-channel.mjs';
 
@@ -46,6 +46,8 @@ async function doctor() {
     port: settings.port,
     fastSearch: settings.fastSearch,
     embeddingThreads: settings.embeddingThreads,
+    indexedSearch: settings.indexedSearch,
+    compactTokenizer: settings.compactTokenizer,
     mappedEmbeddings: settings.mappedEmbeddings,
     backendIdleMs: settings.backendIdleMs,
     offline: settings.offline,
@@ -82,6 +84,27 @@ async function doctor() {
   } catch {
     report.tools = 0;
   }
+  report.tokenizerMode = 'upstream';
+  if (settings.compactTokenizer) {
+    try {
+      const script = fileURLToPath(new URL('./compact_tokenizer.py', import.meta.url));
+      const probe = [
+        'from pathlib import Path',
+        'import sys',
+        'sys.path.insert(0,str(Path(sys.argv[1]).parent))',
+        'from compact_tokenizer import CompactTokenizer',
+        'path = Path.home()/".cache/mcp_memory/onnx_models/paraphrase-multilingual-MiniLM-L12-v2/tokenizer.json"',
+        'enc = CompactTokenizer.from_file(str(path))',
+        'print("packed" if getattr(enc,"packed",False) else "compact" if isinstance(enc,CompactTokenizer) else "upstream")',
+      ].join('\n');
+      report.tokenizerMode = execFileSync(PYTHON, ['-I', '-B', '-c', probe, script], {
+        env: memoryEnvironment(), windowsHide: true, timeout: 15000, encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'ignore'],
+      }).trim();
+    } catch {
+      report.tokenizerMode = 'unavailable';
+    }
+  }
   if (settings.mappedEmbeddings) {
     try {
       const verifier = fileURLToPath(new URL('./prepare_model.py', import.meta.url));
@@ -106,14 +129,29 @@ async function doctor() {
   if (!report.ok) process.exitCode = 1;
 }
 
+function indexCommand(command) {
+  const script = fileURLToPath(new URL('./memory_index.py', import.meta.url));
+  execFileSync(PYTHON, ['-I', '-B', '-X', 'utf8', script, command], {
+    env: memoryEnvironment(), windowsHide: true, stdio: 'inherit',
+  });
+}
+
 async function main(command) {
+  if (command === 'index-check') return indexCommand(command);
+  if (command === 'index-repair') {
+    if (settings.profile === 'readonly')
+      throw Object.assign(Error(), { code: 'Read-only profile' });
+    return indexCommand(command);
+  }
   if (command === 'doctor') return doctor();
   if (command === 'init' || command === 'refresh') {
     fs.mkdirSync(DATA, { recursive: true });
     fs.mkdirSync(path.dirname(CATALOG), { recursive: true });
     if (command === 'init' && fs.existsSync(CATALOG))
       throw Object.assign(Error(), { code: 'Catalog already exists. Run node memory.mjs doctor.' });
+    const fresh = command === 'init' && !fs.existsSync(DB) && settings.profile !== 'readonly';
     const catalog = await buildCatalog();
+    if (fresh && settings.indexedSearch) indexCommand('new-empty');
     const write = (file) => fs.writeFileSync(file, JSON.stringify(catalog), { flag: 'wx', mode: 0o600 });
     if (command === 'refresh' && fs.existsSync(CATALOG)) {
       const stamp = CATALOG + '.' + process.pid + '-' + Date.now();
@@ -153,7 +191,7 @@ async function main(command) {
     );
     return;
   }
-  console.error('Usage: node memory.mjs init | refresh | doctor | settings | stdio | serve');
+  console.error('Usage: node memory.mjs init | refresh | doctor | index-check | index-repair | settings | stdio | serve');
   process.exitCode = 2;
 }
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

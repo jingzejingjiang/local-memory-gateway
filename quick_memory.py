@@ -23,6 +23,12 @@ import sys
 import time
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import memory_index
+sys.path.pop(0)
+
+INDEXED = os.environ.get("MEMORY_INDEXED_SEARCH", "1") == "1"
+
 DB_PATH = Path(os.environ.get("MCP_MEMORY_SQLITE_PATH") or Path(__file__).resolve().parent / "data" / "sqlite_vec.db")
 DEFAULT_LIMIT = 5
 DEFAULT_MAX_CHARS = 3000  # agent/proxy default for the quick path
@@ -140,12 +146,25 @@ def _connect(db):
     return con
 
 
+# FTS selects candidates only. Preserve literal LIKE filtering and all score rules.
+_INDEX_SQL = _SQL.replace("AND content LIKE", """AND id IN
+   (SELECT rowid FROM memory_content_fts WHERE memory_content_fts MATCH ?)
+   AND content LIKE""")
+
+
 def _fetch(db, query, conn=None):
     con = conn if conn is not None else _connect(db)
     try:
         now = time.time()
         params = (now - 7 * 86400, now - 30 * 86400, now - 180 * 86400,
                   _escape_like(query))
+        if INDEXED and len(query) >= 3 and "\0" not in query:
+            try:
+                if memory_index.schema(con) == "ready":
+                    phrase = '"' + query.replace('"', '""') + '"'
+                    return con.execute(_INDEX_SQL, (*params[:3], phrase, params[3])).fetchall()
+            except sqlite3.Error:
+                pass
         return con.execute(_SQL, params).fetchall()
     finally:
         if conn is None:

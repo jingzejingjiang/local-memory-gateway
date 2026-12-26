@@ -125,7 +125,7 @@ async function handshake(peer) {
     {
       protocolVersion: '2025-06-18',
       capabilities: {},
-      clientInfo: { name: 'local-memory-gateway', version: '0.1.0' },
+      clientInfo: { name: 'local-memory-gateway', version: '0.2.0' },
     },
     settings.startupMs,
   );

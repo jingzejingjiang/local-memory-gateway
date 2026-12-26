@@ -28,6 +28,8 @@ const defaults = {
   python: '',
   fastSearch: true,
   mappedEmbeddings: false,
+  compactTokenizer: false,
+  indexedSearch: true,
   offline: false,
   logs: true,
   skipDocumentConflicts: false,
@@ -45,7 +47,7 @@ export function settingsFor(input = {}, overrides = {}) {
     if (!Number.isInteger(n) || n < lo || n > hi)
       throw Error('Invalid ' + key + ' (' + lo + '..' + hi + ')');
   }
-  for (const k of ['fastSearch', 'offline', 'logs', 'skipDocumentConflicts', 'mappedEmbeddings'])
+  for (const k of ['fastSearch', 'offline', 'logs', 'skipDocumentConflicts', 'mappedEmbeddings', 'compactTokenizer', 'indexedSearch'])
     if (typeof values[k] !== 'boolean') throw Error('Invalid ' + k);
   if (!['daily', 'readonly', 'maintenance'].includes(values.profile)) throw Error('Invalid profile');
   if (typeof values.python !== 'string' || typeof values.dataDir !== 'string' || !values.dataDir.trim())
@@ -83,6 +85,9 @@ export function memoryEnvironment() {
       OPENBLAS_NUM_THREADS: '1', MKL_NUM_THREADS: '1', OMP_NUM_THREADS: '1',
       TOKENIZERS_PARALLELISM: 'false',
     } : {}),
+    ...(settings.compactTokenizer ? { MEMORY_VOCAB_DIR: path.join(ROOT, 'model-cache') } : {}),
+    MEMORY_COMPACT_TOKENIZER: settings.compactTokenizer ? '1' : '0',
+    MEMORY_INDEXED_SEARCH: settings.indexedSearch ? '1' : '0',
     MEMORY_SKIP_DOCUMENT_CONFLICTS: settings.skipDocumentConflicts ? '1' : '0',
     MCP_MEMORY_STORAGE_BACKEND: 'sqlite_vec',
     MCP_MEMORY_USE_ONNX: 'true',

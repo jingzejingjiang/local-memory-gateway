@@ -14,7 +14,7 @@ const init = {
   params: {
     protocolVersion: '2025-06-18',
     capabilities: {},
-    clientInfo: { name: 'memory-bridge', version: '0.1.0' },
+    clientInfo: { name: 'memory-bridge', version: '0.2.0' },
   },
 };
 async function post(message, timeout) {
@@ -33,7 +33,7 @@ async function post(message, timeout) {
 async function ready() {
   const check = async () => {
     const result = (await post(init, 2500))?.result;
-    return result?.serverInfo?.name === 'memory' && result.serverInfo.version === '0.1.0';
+    return result?.serverInfo?.name === 'memory' && ['0.1.0', '0.2.0'].includes(result.serverInfo.version);
   };
   try {
     if (await check()) return;

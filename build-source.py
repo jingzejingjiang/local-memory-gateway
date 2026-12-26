@@ -12,6 +12,8 @@ memory.mjs memory-config.mjs memory-stdio.mjs lazy-memory-mcp.mjs
 worker-channel.mjs response-budget.mjs quick_memory.py memory_worker.py
 test_idle_isolated.py test_quick_memory.py test-budget.mjs test-gateway.mjs
 test-search.mjs test-quick-memory.mjs build-source.py
+memory_index.py test_index.py compact_tokenizer.py test_compact_tokenizer.py
+memory_vocab.py bridge/desktop_windows.go bridge/go.mod bridge/main.go bridge/main_test.go .github/workflows/build.yml
 """.split()
 
 
@@ -19,7 +21,7 @@ def pack(output):
     files = {}
     for name in FILES:
         path = ROOT / name
-        if path.is_symlink() or path.resolve().parent != ROOT:
+        if '..' in Path(name).parts or not path.is_relative_to(ROOT) or path.resolve() != path or path.is_symlink():
             raise ValueError(name)
         raw = path.read_bytes()
         data = raw.decode('utf-8-sig').replace('\r\n', '\n')

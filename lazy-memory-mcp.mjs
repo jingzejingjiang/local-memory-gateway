@@ -300,7 +300,7 @@ export function gateway(catalog = loadCatalog(), config = settings) {
   const quick = channel('quick', catalog, logEvent, config.quickIdleMs);
   const backend = channel('backend', catalog, logEvent, config.backendIdleMs);
   const stats = { inFlight: 0, fast: 0, forwarded: 0, failed: 0, busy: 0 };
-  const init = { serverInfo: { name: 'memory', version: '0.1.0' }, capabilities: { tools: {} } };
+  const init = { serverInfo: { name: 'memory', version: '0.2.0' }, capabilities: { tools: {} } };
   async function dispatch(request) {
     const { id, method, params = {} } = record(request) ? request : {};
     if (

@@ -1,6 +1,6 @@
 # Local Memory Gateway
 
-[English](README.en.md) · 0.1.0 · Apache-2.0
+[English](README.en.md) · 0.2.0 · Apache-2.0
 
 给同一台电脑上的 MCP 客户端共用一份本地记忆。握手、目录和心跳由 Node 处理。具体中英文关键词优先用 SQLite 只读预览，写入、复杂过滤和混合检索才启动 [mcp-memory-service](https://github.com/doobidoo/mcp-memory-service)。不自动采集对话，不要求模型先读旧记忆。
 
@@ -38,6 +38,20 @@ node memory.mjs doctor
 ```
 
 将 `memory.settings.json` 中 `mappedEmbeddings` 设为 `true`、`embeddingThreads` 设为 `4`，重启服务并执行 `node memory.mjs doctor`。`model-cache/` 额外占用约 449 MiB。转换保留浮点权重，只把词表矩阵单独存放，便于 ONNX Runtime 按页读取。生成时和自检时核对 SHA-256，运行时检查文件大小与修改时间，文件缺失或不匹配时回退到原模型。请使用受信任的本地目录。模型或上游升级后需重新验证。转换依赖只在生成阶段使用。
+
+## 0.2 升级与可选组件
+
+- **关键词索引**。`indexedSearch` 默认开启。新空库初始化时检查并安装匹配的 FTS5 触发器。至少三个字符的查询用 trigram 缩小候选，再按原有 LIKE、过滤和排序规则复核。短词、旧触发器、未知结构和索引执行异常仍可走原扫描。精确预览设置保持不变。
+- **已有数据库**。先停止写入，执行 `node memory.mjs index-check` 在内存副本中校验，需预留约一份库的内存。识别为 legacy 或已有索引不一致时，可在非 readonly 配置执行 `node memory.mjs index-repair`。该命令锁定写入，将完整快照保存在数据库旁的 `backups/`，核对后在事务中修正触发器、重建索引并复核记忆与向量指纹。未知结构拒绝修改。完成后重跑检查，预期 `ready` 且 `consistent` 为真。独立保护备份，预留备份和重建空间。若校验失败，将 `indexedSearch` 设为 `false` 并重启，待核查后再启用。
+- **紧凑分词**。`compactTokenizer` 默认关闭。仅对两个已验证的 tokenizer.json 文件启用紧凑词表和 Unigram 路径搜索。其他文件回退至上游。长文本可能更耗 CPU。先执行 `python -I -B test_compact_tokenizer.py`，确认本机缓存比对通过且未跳过，再按需开启。可独立于权重映射使用。
+- **Go 转接程序**。已有服务运行时，stdio 客户端可直接启动 `memory-bridge-windows-amd64.exe` 或 `memory-bridge-linux-amd64`。程序只连接本机已启动的服务，端口依次取 `MEMORY_SHARED_PORT`、显式指定的 `MEMORY_HOME/memory.settings.json`、8765。最多并发 8 个请求，超时 95 秒。写入失败先核实结果。GitHub Actions 提供两个 amd64 程序、源码包和 SHA256SUMS，下载后核验校验和，Linux 需赋予执行权限。也可在 `bridge/` 执行 `go test ./...` 和 `go build -trimpath -ldflags="-s -w" -o memory-bridge .`。
+- **测试范围**。云端运行搜索、索引修复和 Go 竞态测试，无需模型。另在本地运行 `test_index.py` 和下述集成测试。设置 `MEMORY_TEST_BRIDGE` 为原生程序绝对路径可通过它执行集成测试中的 stdio 请求。
+
+### 可选的只读压缩词表
+
+在与网关相同的 Python 环境及 MEMORY_HOME 下运行 `python -I -B memory_vocab.py`。该命令读取已缓存的分词器，在 model-cache 生成约 7.92 MiB 的 unigram.bin，已有文件只核验。将 `compactTokenizer` 设为 true 后重启，`node memory.mjs doctor` 的 tokenizerMode 应为 packed。词表缺失或损坏时自动回到 compact，未识别模型使用 upstream。可独立于权重映射使用。关闭 compactTokenizer 可停用两种分词优化。
+
+Go 桥默认只连接已有网关。已有 Windows 桌面管理脚本的用户可显式传入 `--desktop`、node.exe 绝对路径和 shared-server-supervisor.mjs 绝对路径。只在回环端口拒绝连接时启动此脚本。桌面管理脚本不随公开包发布，普通用户请保持默认模式。
 
 ## 配置
 

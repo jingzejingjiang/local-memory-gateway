@@ -7,6 +7,8 @@
   "maxChars": 3000,
   "embeddingThreads": 0,
   "mappedEmbeddings": false,
+  "compactTokenizer": false,
+  "indexedSearch": true,
   "fastSearch": true,
   "quickIdleMs": 12000,
   "backendIdleMs": 180000,
