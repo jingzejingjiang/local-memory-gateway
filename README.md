@@ -4,6 +4,37 @@
 
 给同一台电脑上的 MCP 客户端共用一份本地记忆。握手、目录和心跳由 Node 处理。具体中英文关键词优先用 SQLite 只读预览，写入、复杂过滤和混合检索才启动 [mcp-memory-service](https://github.com/doobidoo/mcp-memory-service)。不自动采集对话，不要求模型先读旧记忆。
 
+## 和其他记忆 / 语义检索项目的区别
+
+多数记忆插件在解决“让一个 Agent 记住”，本项目解决“同一台机器上的多个 Agent 共用一份可核查的本地记忆”，并把日常常驻开销压到只剩一个 Node 进程。
+
+| | 本项目 | mem0 / OpenMemory | Zep / Graphiti | Letta (MemGPT) | Basic Memory | 直接用 mcp-memory-service |
+|---|---|---|---|---|---|---|
+| 定位 | 本机共享记忆网关 | 通用记忆层 | 时序知识图谱 | Agent 运行时 | Markdown 笔记 | MCP 记忆后端 |
+| 写入 | 原文写入，不经 LLM | 默认用 LLM 抽取事实 | 用 LLM 抽取实体和关系 | 由 Agent 自主管理 | 手写 Markdown | 原文加向量 |
+| 常驻成本 | Node 常驻，Python 语义后端按需启动、空闲回收 | 嵌入和抽取链路常驻，或按调用计费 | 图数据库加 LLM 服务 | 完整 Agent 服务 | 很低 | Python 进程常驻 |
+| 多客户端 | 一次 `serve`，多客户端共享单库 | 需另建共享服务 | 服务端共享 | 按 Agent 组织 | 靠文件同步 | 默认按客户端 stdio 启动，共享要自己加一层 |
+| 中文精确命中 | SQLite LIKE 加 FTS5 trigram 预览，不加载模型 | 主要依赖向量 | 依赖向量和图 | 依赖向量 | 全文搜索 | 依赖向量 |
+| 数据 | 本机 SQLite，可离线 | 本地或云 | 自托管或云 | 自托管或云 | 本机文件 | 本机 SQLite |
+
+### 明确的优点
+
+1. **不为每条记忆付 LLM 费用，也不会被摘要改写。** 写入保持原文，检索在本地完成，默认不调用 LLM 做抽取、摘要或合并。mem0、Zep 这类方案默认用 LLM 把对话抽成事实或实体，按条计费，原话和细节会在抽取时丢失。
+2. **快查不加载模型。** 只给查询词和预算、最多 5 条、预算不超过 8000 字符时，由短生命周期只读 SQLite 进程直接返回，超时 1200 ms；只有混合检索、过滤和写入才唤醒语义后端。冷启动上限 25 秒，语义后端空闲 180 秒回收，快查连接空闲 12 秒回收。
+3. **多个客户端共用一份库，只有一个写者。** 运行一次 `node memory.mjs serve`，ZCode、Codex、Claude Code、Gemini CLI 等同时连接 8765，避免每个客户端各起一个 Python 进程抢同一个 SQLite 文件。
+4. **中文按字面也能秒查。** 三个字符以上先用 FTS5 trigram 缩小候选，再按原来的 LIKE、过滤和排序复核；同义表达漏了再用 `mode="hybrid"` 补。不要求先有向量，也不要求模型已加载。
+5. **本身很轻。** 源码约 128 KB，Node 层只用内置模块，模型权重不随包分发。可选外置词表矩阵、7.92 MiB 压缩词表和推理线程上限，用约 449 MiB 额外磁盘换更低的常驻内存。
+6. **不锁死数据和工具。** 库是标准 `sqlite_vec`，工具来自 mcp-memory-service 12.3.1；移除网关后仍可直接用上游，历史记忆不用迁移。
+7. **权限默认收紧。** 日常只暴露 6 个工具，只读 4 个，26 个维护工具只在私有 stdio 可用；HTTP 只听回环，并拒绝带 Origin 的浏览器请求。
+8. **不偷偷写记忆。** 不自动采集对话，不做语义去重和自动整合；写什么、何时写由 Agent 或人决定，工作记忆可追溯。
+
+### 取舍
+
+- 不做实体关系图、时序推理和冲突自动消解；需要这些选 Zep / Graphiti。
+- 不做 LLM 抽取和自动摘要；需要“聊完自动记”的体验选 mem0 / OpenMemory。
+- 首次安装需要 Python 3.12 和约 487 MB 模型缓存，比纯 Node 的记忆插件重；装好后日常运行不需要联网。
+- HTTP 没有身份验证，只适合本机单用户；跨设备同步不在范围内。
+
 ## 首次运行
 
 已测 Windows、Node 24、Python 3.12。新用户请选空数据目录。PowerShell 示例在解压目录执行。
@@ -26,6 +57,99 @@ node memory.mjs doctor
 - **单客户端**用 `node memory.mjs stdio`。在客户端填 `command=node` 和 `args=["脚本绝对路径/memory.mjs","stdio"]`。不监听端口。
 - **多个客户端**只运行一次 `node memory.mjs serve`。HTTP 连 `http://127.0.0.1:8765/mcp`。只支持 stdio 的客户端运行 `node memory-stdio.mjs` 转接。前台服务用 Ctrl+C 停止。
 - 在客户端用 `memory_store` 保存一条有唯一标识的测试事实。通过另一端 `memory_search` 查该标识，再指定 `mode="hybrid"` 测完整后端。`GET /healthz` 仅返回网关计数与存活状态。
+
+## 给 Agent 安装
+
+先完成上面的首次运行，确认 `node memory.mjs doctor` 通过。路径一律用绝对路径，`MEMORY_HOME` 和 `MEMORY_PYTHON` 在所有客户端保持一致。
+
+### stdio：单客户端，进程隔离
+
+Claude Code：
+
+```powershell
+claude mcp add --transport stdio --scope user `
+  --env "MEMORY_HOME=C:\path\to\local" `
+  --env "MEMORY_PYTHON=C:\path\to\.venv\Scripts\python.exe" `
+  memory -- node "C:\path\to\memory.mjs" stdio
+```
+
+Codex（`~/.codex/config.toml`）：
+
+```toml
+[mcp_servers.memory]
+command = "node"
+args = ["C:\\path\\to\\memory.mjs", "stdio"]
+
+[mcp_servers.memory.env]
+MEMORY_HOME = "C:\\path\\to\\local"
+MEMORY_PYTHON = "C:\\path\\to\\.venv\\Scripts\\python.exe"
+```
+
+Gemini CLI（`~/.gemini/settings.json`）：
+
+```json
+{
+  "mcpServers": {
+    "memory": {
+      "command": "node",
+      "args": ["C:\\path\\to\\memory.mjs", "stdio"],
+      "env": {
+        "MEMORY_HOME": "C:\\path\\to\\local",
+        "MEMORY_PYTHON": "C:\\path\\to\\.venv\\Scripts\\python.exe"
+      },
+      "timeout": 30000
+    }
+  }
+}
+```
+
+其他支持 `mcpServers` 的客户端用同样的 JSON。
+
+### HTTP：多客户端共享
+
+先在一个终端常驻 `node memory.mjs serve`，再让客户端连接：
+
+```json
+{
+  "mcpServers": {
+    "memory": {
+      "type": "http",
+      "url": "http://127.0.0.1:8765/mcp"
+    }
+  }
+}
+```
+
+有的客户端只认 `url`，不写 `type`。只支持 stdio 的客户端可加一层转接：
+
+```json
+{
+  "mcpServers": {
+    "memory": {
+      "command": "node",
+      "args": ["C:\\path\\to\\memory-stdio.mjs"]
+    }
+  }
+}
+```
+
+也可用 `memory-bridge-windows-amd64.exe` 或 `memory-bridge-linux-amd64` 代替 `memory-stdio.mjs`，它同样只连本机已启动的网关。
+
+### 告诉 Agent 怎么用
+
+把这段放进 `AGENTS.md`、`CLAUDE.md` 或系统提示：
+
+```text
+## 记忆
+- 找旧文件、交付物、版本或决定时，先用 memory_search 查短关键词或文件名，再回磁盘核验。
+- 只存核实过的事实；写清名称、相对路径、版本和验证状态，带 conversation_id，不写凭据。
+- 普通检索不要先读全部记忆；需要上下文时用 mode="hybrid"。
+- 旧方案可以推翻，按当前证据重评。
+```
+
+### 验证接入
+
+在一个客户端用 `memory_store` 存一条带唯一标记的测试事实，从另一个客户端用 `memory_search` 查该标记；再指定 `mode="hybrid"` 确认语义后端可用。`GET /healthz` 只返回网关计数和存活状态。
 
 ## 降低内存和 CPU 占用
 
